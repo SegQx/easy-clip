@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.DS_Store
+Thumbs.db
+*.log
+dist/
+build/
+.tcl-bundle/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.avi
+*.m4v

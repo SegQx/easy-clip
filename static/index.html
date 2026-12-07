@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Easy Clip</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      var saved = "";
+      try { saved = localStorage.getItem("easyclip:lang") || ""; } catch (err) { saved = ""; }
+      var lang = saved === "en" || saved === "tr" || saved === "es" ? saved : "";
+      if (!lang) {
+        var nav = (navigator.language || "tr").toLowerCase();
+        lang = nav.indexOf("en") === 0 ? "en" : nav.indexOf("es") === 0 ? "es" : "tr";
+      }
+      document.documentElement.lang = lang;
+    })();
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <h1 data-i18n="app_name">Easy Clip</h1>
+        <p data-i18n="tagline">Uzun videodan klipler</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <select id="langSelect" class="lang-switch">
+        <option value="en">English</option>
+        <option value="tr">Türkçe</option>
+        <option value="es">Español</option>
+      </select>
+      <button type="button" id="btnOpen" class="btn primary" data-i18n="open_video">Videoyu aç</button>
+      <p id="ffmpegPill" class="pill" title="">
+        <span id="ffmpegDot" class="dot"></span>
+        <span id="ffmpegLabel" data-i18n="checking_ffmpeg">ffmpeg denetleniyor</span>
+      </p>
+    </div>
+  </header>
+
+  <div class="pathbar">
+    <label class="path-label" for="videoPath" data-i18n="video_label">Video</label>
+    <input id="videoPath" class="path" type="text" spellcheck="false" autocomplete="off" data-i18n-placeholder="path_placeholder" placeholder="Tam dosya yolu — yapıştırın veya Gözat'a basın">
+    <button type="button" id="btnBrowseVideo" class="btn" data-i18n="browse">Gözat</button>
+    <button type="button" id="btnLoadVideo" class="btn" data-i18n="open">Aç</button>
+  </div>
+
+  <div id="ffmpegBanner" class="banner" hidden>
+    <div>
+      <strong data-i18n="ffmpeg_banner_title">ffmpeg kurulu değil.</strong>
+      <p data-i18n="ffmpeg_banner_body">Klipleri kesmek için ffmpeg gerekli. Kurduktan sonra Easy Clip'i kapatıp yeniden açın.</p>
+      <p class="cmd" id="ffmpegCmd"></p>
+      <p class="cmd alt" id="ffmpegCmdAlt"></p>
+    </div>
+    <button type="button" id="btnRetry" class="btn" data-i18n="retry">Yeniden dene</button>
+  </div>
+
+  <p id="notice" class="notice" hidden role="status"></p>
+
+  <main class="workspace">
+    <section class="player-pane">
+      <div class="stage" id="stage">
+        <div id="stageEmpty" class="stage-empty">
+          <h2 data-i18n="empty_title">Bir video seçin</h2>
+          <p data-i18n="empty_body">Uzun bir kaydı açın, içinden istediğiniz parçaları klip olarak toplayın ve hepsini bir klasöre aktarın. Aralık bir saliseden tüm videoya kadar olabilir.</p>
+        </div>
+        <video id="player" playsinline preload="metadata" hidden></video>
+        <p id="previewWarning" class="preview-warning" hidden></p>
+      </div>
+
+      <p id="metaLine" class="meta" data-i18n="meta_placeholder">Video açılınca süre, boyut ve kare hızı burada görünür.</p>
+
+      <div class="transport">
+        <button type="button" id="btnPlay" class="btn" disabled data-i18n="play">Oynat</button>
+        <p class="clock">
+          <input id="currentTime" class="time playhead-time" spellcheck="false" autocomplete="off" value="00:00:00.000" data-i18n-aria="playhead_time" aria-label="Oynatma zamanı">
+          <span class="slash">/</span>
+          <span id="totalTime">00:00:00.000</span>
+        </p>
+        <label class="volume"><span data-i18n="volume">Ses</span>
+          <input id="volume" type="range" min="0" max="1" step="0.05" value="1" data-i18n-aria="volume_level" aria-label="Ses düzeyi">
+        </label>
+      </div>
+
+      <div id="timeline" class="timeline disabled" tabindex="0" role="slider" data-i18n-aria="timeline" aria-label="Zaman çizelgesi" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+        <div id="rangeFill" class="range-fill"></div>
+        <div id="playhead" class="playhead"></div>
+        <button type="button" id="handleIn" class="mark-handle in" data-i18n-aria="handle_in" aria-label="Giriş noktası" tabindex="-1"></button>
+        <button type="button" id="handleOut" class="mark-handle out" data-i18n-aria="handle_out" aria-label="Çıkış noktası" tabindex="-1"></button>
+      </div>
+
+      <div class="marks">
+        <div class="mark">
+          <label for="inTime" data-i18n="in_label">Giriş</label>
+          <input id="inTime" class="time" spellcheck="false" autocomplete="off" value="00:00:00.000" data-i18n-aria="in_time" aria-label="Giriş zamanı">
+          <button type="button" id="btnSetIn" class="btn tiny" data-i18n-title="set_in_title" title="Oynatma kafasını giriş yap (I)">I</button>
+          <button type="button" id="btnToStart" class="btn tiny" data-i18n="to_start">Başa</button>
+        </div>
+        <div class="mark">
+          <label for="outTime" data-i18n="out_label">Çıkış</label>
+          <input id="outTime" class="time" spellcheck="false" autocomplete="off" value="00:00:00.000" data-i18n-aria="out_time" aria-label="Çıkış zamanı">
+          <button type="button" id="btnSetOut" class="btn tiny" data-i18n-title="set_out_title" title="Oynatma kafasını çıkış yap (O)">O</button>
+          <button type="button" id="btnToEnd" class="btn tiny" data-i18n="to_end">Sona</button>
+        </div>
+        <div class="pending">
+          <span id="pendingDuration">—</span>
+          <small data-i18n="selected_range">seçili aralık</small>
+        </div>
+      </div>
+
+      <div class="add-row">
+        <label class="name-field">
+          <span><span data-i18n="clip_name_label">Klip adı</span> <em data-i18n="optional">isteğe bağlı</em></span>
+          <input id="clipName" type="text" maxlength="80" data-i18n-placeholder="clip_name_placeholder" placeholder="Örneğin sahne 1" autocomplete="off">
+        </label>
+        <button type="button" id="btnAdd" class="btn primary xl" disabled data-i18n="add_clip">Klibi ekle</button>
+      </div>
+      <p class="keys" data-i18n="keys_help">I giriş · O çıkış · Boşluk oynat · Enter klip ekle · zaman çizelgesinde ok tuşları bir kare</p>
+    </section>
+
+    <aside class="clip-pane">
+      <div class="clip-head">
+        <h2><span data-i18n="clips_heading">Klipler</span> <span id="clipCount">0</span></h2>
+        <button type="button" id="btnSelectToggle" class="btn tiny" disabled data-i18n="select_all">Tümünü seç</button>
+      </div>
+      <div id="clipEmpty" class="clip-empty">
+        <p data-i18n="empty_clips">Henüz klip yok. Oynatıcıda girişi ve çıkışı işaretleyin, sonra Klibi ekle'ye basın. İstediğiniz kadar klip ekleyebilirsiniz; her biri kendi uzunluğunda ayrı dosya olur.</p>
+      </div>
+      <div id="clipList" class="clip-list" hidden></div>
+    </aside>
+  </main>
+
+  <footer class="exportbar">
+    <div class="out-row">
+      <label class="path-label" for="outputDir" data-i18n="output_label">Çıktı klasörü</label>
+      <input id="outputDir" class="path" type="text" spellcheck="false" autocomplete="off" data-i18n-placeholder="output_placeholder" placeholder="Kliplerin yazılacağı klasör">
+      <button type="button" id="btnBrowseOut" class="btn" data-i18n="browse">Gözat</button>
+      <button type="button" id="btnExportSelected" class="btn" data-i18n="export_selected">Seçilenleri aktar</button>
+      <button type="button" id="btnExportAll" class="btn primary" data-i18n="export_all">Tümünü aktar</button>
+    </div>
+    <div id="progressWrap" class="progress-wrap" hidden>
+      <div id="progressTrack" class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div id="progressBar"></div>
+      </div>
+      <p id="progressText" data-i18n="preparing">Hazırlanıyor…</p>
+      <button type="button" id="btnCancel" class="btn tiny" data-i18n="cancel">İptal</button>
+    </div>
+    <p id="resultFiles" class="results"></p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
